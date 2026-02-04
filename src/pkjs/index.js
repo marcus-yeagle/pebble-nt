@@ -172,8 +172,106 @@ function extractPassage(bookId, chapter, startVerse, endVerse) {
   return verses.join(' ');
 }
 
+// ============================================================================
+// Punctuation-aware segmentation helpers
+// ============================================================================
+
+// Break priority levels (higher = better place to cut)
+var BREAK_HARD = 3;    // Sentence end: . ? ! …
+var BREAK_MEDIUM = 2;  // Clause end: ; :
+var BREAK_SOFT = 1;    // Phrase end: ,
+var BREAK_NONE = 0;    // No punctuation
+
+// Minimum fill ratio to accept a punctuation cut (avoid tiny segments)
+var MIN_FILL_RATIO = 0.5;
+
+// Known abbreviations that end with '.' but aren't sentence ends
+// Common in biblical/liturgical text
+var KNOWN_ABBREVIATIONS = [
+  'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'St.', 'Fr.', 'Rev.', 'Msgr.',
+  'Mt.', 'Mk.', 'Lk.', 'Jn.', 'Rom.', 'Cor.', 'Gal.', 'Eph.',
+  'Phil.', 'Col.', 'Thess.', 'Tim.', 'Heb.', 'Jas.', 'Pet.',
+  'R.', 'V.', 'cf.', 'etc.', 'i.e.', 'e.g.', 'vs.', 'v.',
+  'ch.', 'no.', 'No.', 'vol.', 'Vol.', 'p.', 'pp.'
+];
+
+// Trailing closers that can follow sentence-end punctuation
+var TRAILING_CLOSERS = /["\"\'\'\)\]\}]+$/;
+
 /**
- * Segment text into watch-sized chunks
+ * Strip trailing quote/bracket closers from a word to expose the punctuation
+ * E.g., 'world."' -> 'world.' so we can detect the period
+ */
+function stripTrailingClosers(word) {
+  return word.replace(TRAILING_CLOSERS, '');
+}
+
+/**
+ * Check if a word is a known abbreviation (shouldn't be treated as sentence end)
+ */
+function isAbbreviation(word) {
+  // Strip closers first
+  var stripped = stripTrailingClosers(word);
+  
+  for (var i = 0; i < KNOWN_ABBREVIATIONS.length; i++) {
+    if (stripped === KNOWN_ABBREVIATIONS[i]) {
+      return true;
+    }
+    // Also check case-insensitive for common ones
+    if (stripped.toLowerCase() === KNOWN_ABBREVIATIONS[i].toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Classify the break priority of a word based on its trailing punctuation
+ * Returns BREAK_HARD, BREAK_MEDIUM, BREAK_SOFT, or BREAK_NONE
+ */
+function classifyBreak(word) {
+  if (!word || word.length === 0) {
+    return BREAK_NONE;
+  }
+  
+  // Strip trailing closers to see the actual punctuation
+  var stripped = stripTrailingClosers(word);
+  if (stripped.length === 0) {
+    return BREAK_NONE;
+  }
+  
+  var lastChar = stripped.charAt(stripped.length - 1);
+  
+  // Hard stop: sentence-ending punctuation
+  if (lastChar === '.' || lastChar === '?' || lastChar === '!' || lastChar === '…') {
+    // Check for abbreviations (period only)
+    if (lastChar === '.' && isAbbreviation(word)) {
+      return BREAK_NONE;
+    }
+    return BREAK_HARD;
+  }
+  
+  // Medium: clause-ending punctuation
+  if (lastChar === ';' || lastChar === ':') {
+    return BREAK_MEDIUM;
+  }
+  
+  // Soft: comma
+  if (lastChar === ',') {
+    return BREAK_SOFT;
+  }
+  
+  return BREAK_NONE;
+}
+
+/**
+ * Segment text into watch-sized chunks with punctuation-aware breaking.
+ * 
+ * Algorithm:
+ * 1. Fill a candidate segment until adding another word would exceed limits
+ * 2. Backtrack to find the best punctuation boundary (sentence > clause > comma)
+ * 3. Only accept the punctuation cut if segment stays reasonably full (>=50%)
+ * 4. If no good punctuation found, use the full candidate (current behavior)
  */
 function segmentText(text) {
   if (!text || text.length === 0) {
@@ -181,30 +279,82 @@ function segmentText(text) {
   }
   
   var words = text.split(/\s+/);
-  var segments = [];
-  var currentSegment = [];
-  var currentLength = 0;
-  
-  for (var i = 0; i < words.length; i++) {
-    var word = words[i];
-    var wordLen = word.length + 1; // +1 for space
-    
-    // Check if adding this word would exceed limits
-    if (currentSegment.length >= MAX_CHUNK_WORDS || 
-        (currentLength + wordLen > MAX_CHUNK_CHARS && currentSegment.length > 0)) {
-      // Save current segment and start new one
-      segments.push(currentSegment.join(' '));
-      currentSegment = [];
-      currentLength = 0;
-    }
-    
-    currentSegment.push(word);
-    currentLength += wordLen;
+  if (words.length === 0) {
+    return [];
   }
   
-  // Don't forget the last segment
-  if (currentSegment.length > 0) {
-    segments.push(currentSegment.join(' '));
+  var segments = [];
+  var startIdx = 0;
+  
+  while (startIdx < words.length) {
+    // Step 1: Fill candidate segment until we hit limits
+    var candidateWords = [];
+    var candidateLength = 0;
+    var idx = startIdx;
+    
+    while (idx < words.length) {
+      var word = words[idx];
+      var wordLen = word.length + (candidateWords.length > 0 ? 1 : 0); // +1 for space except first word
+      
+      // Would adding this word exceed limits?
+      if (candidateWords.length >= MAX_CHUNK_WORDS ||
+          (candidateLength + wordLen > MAX_CHUNK_CHARS && candidateWords.length > 0)) {
+        break;
+      }
+      
+      candidateWords.push(word);
+      candidateLength += wordLen;
+      idx++;
+    }
+    
+    // If we've consumed all remaining words, just use them
+    if (idx >= words.length) {
+      segments.push(candidateWords.join(' '));
+      break;
+    }
+    
+    // Step 2: Backtrack to find best punctuation boundary
+    var bestCutIdx = -1;
+    var bestPriority = BREAK_NONE;
+    
+    // Calculate minimum acceptable length (to avoid tiny segments)
+    var minChars = Math.floor(MAX_CHUNK_CHARS * MIN_FILL_RATIO);
+    var minWords = Math.floor(MAX_CHUNK_WORDS * MIN_FILL_RATIO);
+    
+    // Build prefix lengths for quick checking
+    var prefixLen = 0;
+    for (var i = 0; i < candidateWords.length; i++) {
+      prefixLen += candidateWords[i].length + (i > 0 ? 1 : 0);
+      
+      // Check if cutting after this word meets minimum fill requirement
+      var wordCount = i + 1;
+      if (prefixLen >= minChars || wordCount >= minWords) {
+        var priority = classifyBreak(candidateWords[i]);
+        
+        // Prefer higher priority, and among same priority prefer later (fuller segment)
+        if (priority > bestPriority || (priority === bestPriority && priority > BREAK_NONE)) {
+          bestPriority = priority;
+          bestCutIdx = i;
+        }
+      }
+    }
+    
+    // Step 3: Decide where to cut
+    var cutIdx;
+    if (bestCutIdx >= 0 && bestPriority > BREAK_NONE) {
+      // Use punctuation boundary
+      cutIdx = bestCutIdx;
+    } else {
+      // No good punctuation found, use full candidate
+      cutIdx = candidateWords.length - 1;
+    }
+    
+    // Extract segment up to and including cutIdx
+    var segmentWords = candidateWords.slice(0, cutIdx + 1);
+    segments.push(segmentWords.join(' '));
+    
+    // Move start index forward
+    startIdx = startIdx + cutIdx + 1;
   }
   
   return segments;

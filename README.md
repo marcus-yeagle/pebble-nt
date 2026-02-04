@@ -112,6 +112,11 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
+## Documentation
+
+- [CHANGELOG.md](CHANGELOG.md) — Version history and notable changes
+- [docs/plans/](docs/plans/) — Archived development plans and architecture decisions
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
