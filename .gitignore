@@ -1,0 +1,28 @@
+# Pebble build output
+build/
+*.pbw
+
+# WAF build system
+.lock-waf_*
+.waf-*
+waf-*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Editor/IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log

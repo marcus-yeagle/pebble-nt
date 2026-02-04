@@ -1,0 +1,64 @@
+{
+  "name": "nt-reader",
+  "author": "Marcus",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "NT Reader",
+    "uuid": "b9c8d7e6-f5a4-43b2-91c0-e8d9f7b6a5c4",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "aplite",
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "capabilities": [
+      "configurable"
+    ],
+    "messageKeys": [
+      "REQ_KIND",
+      "REQ_BOOK_ID",
+      "REQ_CHAPTER",
+      "REQ_START_VERSE",
+      "REQ_END_VERSE",
+      "REQ_SEGMENT",
+      "RESP_OK",
+      "RESP_ERROR",
+      "RESP_TITLE",
+      "RESP_TEXT",
+      "RESP_BOOK_ID",
+      "RESP_CHAPTER",
+      "RESP_START_VERSE",
+      "RESP_END_VERSE",
+      "RESP_SEGMENT_INDEX",
+      "RESP_SEGMENTS_TOTAL",
+      "RSVP_ENABLED",
+      "RSVP_WPM",
+      "RSVP_WORDS_PER_CHUNK",
+      "RSVP_PAUSE_ON_PUNCTUATION",
+      "RSVP_SKIP_WORDS",
+      "RSVP_SHOW_PROGRESS",
+      "READY_STATUS"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "png",
+          "name": "IMAGE_MENU_ICON",
+          "file": "icon.png",
+          "menuIcon": true
+        }
+      ]
+    }
+  }
+}
